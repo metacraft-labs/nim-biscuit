@@ -1,0 +1,5 @@
+# Keep every text file LF on every platform: the sample manifest and the
+# authorizer sources it carries are compared byte for byte.
+* text=auto eol=lf
+# Upstream sample tokens are raw protobuf bytes.
+*.bc binary

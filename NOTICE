@@ -1,0 +1,34 @@
+nim-biscuit
+Copyright (c) Metacraft Labs
+
+Licensed under the Apache License, Version 2.0. A copy of the license is in the
+LICENSE file at the root of this repository.
+
+--------------------------------------------------------------------------------
+Third-party material redistributed in this repository
+--------------------------------------------------------------------------------
+
+upstream/biscuit/
+  The Biscuit protobuf schema (schema.proto) and the format-version-3 sample
+  tokens and their manifest (samples/v3/), copied unmodified from
+  https://github.com/biscuit-auth/biscuit at commit
+  b3d3fe2d744ea8ee964ab0eba96dbc8c9bde1639 (upstream/biscuit/UPSTREAM.md).
+  Copyright the Biscuit authors and contributors.
+  Licensed under the Apache License, Version 2.0; the upstream LICENSE file is
+  upstream/biscuit/LICENSE.
+
+--------------------------------------------------------------------------------
+Dependencies (not redistributed here)
+--------------------------------------------------------------------------------
+
+nim-regex (https://github.com/nitely/nim-regex), v0.27.0, MIT License,
+  Copyright (c) 2017 Esteban Castro Borsani.
+nim-unicodedb (https://github.com/nitely/nim-unicodedb), v0.14.1, MIT License,
+  Copyright (c) 2017 Esteban Castro Borsani.
+OpenSSL libcrypto (https://www.openssl.org), 3.2 or later, Apache License 2.0,
+  linked dynamically.
+
+The list of Ed25519 small-order point encodings in src/biscuit/crypto.nim is
+the list libsodium refuses (https://github.com/jedisct1/libsodium, ISC
+License); the values are facts about the curve and were recomputed for this
+repository.

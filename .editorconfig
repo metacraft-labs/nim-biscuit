@@ -1,0 +1,6 @@
+# Adds to the workspace's EditorConfig.
+root = false
+
+[*.{json,md,nim,nims,nix,py,sh,yml}]
+end_of_line = lf
+insert_final_newline = true

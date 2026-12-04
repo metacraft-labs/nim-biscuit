@@ -1,0 +1,148 @@
+name: CI
+
+# Runs on the product mainline and on pull requests into it (and into
+# `stable`), never on `agents`: work reaches `dev` through a promotion pull
+# request, whose checks are these.
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev, stable]
+  pull_request:
+    branches: [dev, stable]
+
+# Cancel superseded PR runs only; every other event gets a group unique to its
+# run, so it is never cancelled and never cancels anything.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Coverage: the three Nix legs (Linux x64, Linux arm64, macOS arm64). The
+# library links the dev shell's OpenSSL, whose libcrypto differs by platform,
+# so every leg runs the samples and the tests. There is no Windows leg: the
+# dev shell is Nix, and the library's consumers run on Linux and macOS.
+
+jobs:
+  choose-linux:
+    # Public repository: free GitHub-hosted runners unless CI_RUNNER_MODE says
+    # otherwise, with the self-hosted capability labels as the fallback.
+    uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@cd73eba732b9190499ec78e1e65b0dd784507440
+    with:
+      preferred: ubuntu-24.04
+      fallback: '["self-hosted","linux","x64"]'
+
+  choose-macos:
+    uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@cd73eba732b9190499ec78e1e65b0dd784507440
+    with:
+      preferred: macos-26
+      fallback: '["self-hosted","macos","arm64"]'
+
+  choose-linux-arm64:
+    uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@cd73eba732b9190499ec78e1e65b0dd784507440
+    with:
+      preferred: ubuntu-24.04-arm
+      fallback: '["self-hosted","linux","arm64"]'
+
+  lint:
+    needs: choose-linux
+    name: Lint
+    runs-on: ${{ fromJSON(needs.choose-linux.outputs.runs_on) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Dev Environment
+        uses: metacraft-labs/metacraft-github-actions/setup-dev-env@dev
+        with:
+          env-flavor: nix
+          # The nix flavor refuses an empty token. Every flake input of this
+          # public repository is public, so the job's own token suffices.
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run lint
+        # `shell: bash` selects `-eo pipefail`, without which `| tee` would
+        # report tee's status and hide a failing `just`.
+        shell: bash
+        run: dev-exec just lint 2>&1 | tee lint.log
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-logs
+          path: lint.log
+          retention-days: 7
+
+  test:
+    needs: [choose-linux, choose-macos, choose-linux-arm64]
+    name: Test (${{ matrix.slug }})
+    runs-on: ${{ matrix.slug == 'macos-arm64' && fromJSON(needs.choose-macos.outputs.runs_on) || matrix.slug == 'linux-x64' && fromJSON(needs.choose-linux.outputs.runs_on) || fromJSON(needs.choose-linux-arm64.outputs.runs_on) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        slug: [linux-x64, linux-arm64, macos-arm64]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Dev Environment
+        uses: metacraft-labs/metacraft-github-actions/setup-dev-env@dev
+        with:
+          env-flavor: nix
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Every upstream sample, with a line per validation and the JSON report.
+      - name: Run the upstream samples
+        shell: bash
+        run: dev-exec just test-samples 2>&1 | tee test-samples.log
+
+      - name: Run the unit and property tests
+        shell: bash
+        run: dev-exec just test-unit 2>&1 | tee test-unit.log
+
+      # The recorded mutations, once, on the Linux x64 leg.
+      - name: Run the recorded mutations
+        if: matrix.slug == 'linux-x64'
+        shell: bash
+        run: dev-exec just test-mutants 2>&1 | tee test-mutants.log
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs-${{ matrix.slug }}
+          path: |
+            test-samples.log
+            test-unit.log
+            test-mutants.log
+            build/samples-report.json
+          retention-days: 7
+
+  nix-build:
+    needs: [choose-linux, choose-macos]
+    name: Nix build (${{ matrix.slug }})
+    runs-on: ${{ matrix.slug == 'macos-arm64' && fromJSON(needs.choose-macos.outputs.runs_on) || fromJSON(needs.choose-linux.outputs.runs_on) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        slug: [linux-x64, macos-arm64]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Dev Environment
+        uses: metacraft-labs/metacraft-github-actions/setup-dev-env@dev
+        with:
+          env-flavor: nix
+          gh-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: nix build
+        shell: bash
+        run: nix build --print-build-logs .#default 2>&1 | tee nix-build.log
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nix-build-logs-${{ matrix.slug }}
+          path: nix-build.log
+          retention-days: 7
