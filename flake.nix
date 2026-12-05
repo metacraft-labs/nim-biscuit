@@ -44,7 +44,17 @@
       perSystem =
         { pkgs, config, ... }:
         let
-          version = "0.1.0";
+          # The package version, from biscuit.nimble: the one place it is
+          # stated (`just bump-version`).
+          version = builtins.head (
+            builtins.concatMap (
+              line:
+              let
+                m = builtins.match ''version = "([^"]+)"'' line;
+              in
+              if m == null then [ ] else m
+            ) (pkgs.lib.splitString "\n" (builtins.readFile ./biscuit.nimble))
+          );
 
           # Where config.nims finds the two Nim dependencies.
           nimDependencyEnv = {

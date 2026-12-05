@@ -90,6 +90,16 @@ format-nim:
 format-nix:
     nixfmt flake.nix
 
+# Set the package version: `just bump-version 0.2.0`. biscuit.nimble is the
+# one place it is stated; the flake reads it from there. A release is the
+# tag `v<version>` on the commit that carries it.
+bump-version new:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [[ "{{ new }}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bump-version: expected X.Y.Z, got {{ new }}" >&2; exit 2; }
+    sed -i -E 's/^version = "[^"]*"$/version = "{{ new }}"/' biscuit.nimble
+    grep -n '^version = ' biscuit.nimble
+
 # Remove build outputs and the per-checkout nimcache.
 clean:
     rm -rf build .nimcache

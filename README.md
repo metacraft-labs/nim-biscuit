@@ -31,11 +31,14 @@ refused.
 
 ## Installation
 
-Add it to a Nix flake as an input, or to a nimble project:
+Add it to a nimble project, pinned to a release tag:
 
 ```nim
-requires "https://github.com/metacraft-labs/nim-biscuit"
+requires "https://github.com/metacraft-labs/nim-biscuit#v0.1.0"
 ```
+
+or to a Nix flake as an input (`github:metacraft-labs/nim-biscuit/v0.1.0`),
+whose package installs the sources under `share/nim-biscuit/`.
 
 It needs OpenSSL 3.2 or later (libcrypto is linked) and two Nim libraries,
 [nim-regex](https://github.com/nitely/nim-regex) and
