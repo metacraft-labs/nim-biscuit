@@ -122,23 +122,32 @@ suite "limits":
   chainSource.add "path($x, $y) <- edge($x, $y);\n"
   chainSource.add "path($x, $z) <- path($x, $y), edge($y, $z);\nallow if true;\n"
 
+  # The fact and iteration tests isolate one limit each, so they lift the
+  # time limit out of the way: with the default 250 ms a loaded test host can
+  # hit the timeout first and report rlTimeout (or refuse the control) for a
+  # reason unrelated to the limit under test. The "timeout" test below keeps
+  # the clock in play.
+  proc withoutClock(limits: RunLimits): RunLimits =
+    result = limits
+    result.maxTime = initDuration(seconds = 60)
+
   test "too many facts":
-    let r = authorizeWith(crossSource, defaultRunLimits())
+    let r = authorizeWith(crossSource, withoutClock(defaultRunLimits()))
     check r.kind == akRunLimit
     check r.runLimit == rlTooManyFacts
     # Control: the same world fits a larger fact limit and is allowed.
-    var big = defaultRunLimits()
+    var big = withoutClock(defaultRunLimits())
     big.maxFacts = 5000
     check authorizeWith(crossSource, big).kind == akAllowed
 
   test "too many iterations":
-    var few = defaultRunLimits()
+    var few = withoutClock(defaultRunLimits())
     few.maxIterations = 10
     let r = authorizeWith(chainSource, few)
     check r.kind == akRunLimit
     check r.runLimit == rlTooManyIterations
     # Control: the default 100 rounds are enough.
-    check authorizeWith(chainSource, defaultRunLimits()).kind == akAllowed
+    check authorizeWith(chainSource, withoutClock(defaultRunLimits())).kind == akAllowed
 
   test "timeout":
     var none = defaultRunLimits()
