@@ -10,6 +10,19 @@ on:
   pull_request:
     branches: [dev, stable]
 
+# Every input this repository builds from is public (all its flake inputs; it
+# declares no siblings), so setup-dev-env gets no token: from 2027-02-01 it
+# refuses one passed without `repositories:`, the workflow's own token
+# included. Nix fetches the public, locked inputs without a credential.
+permissions:
+  contents: read
+
+# Forks: every job carries a same-repository guard, so by default a pull request from a fork runs
+# no job here and does not reach our runners; the S3 log mirror, where present, runs only on push or
+# on a pull request from this repository. Push and workflow_dispatch runs pass the guard's first
+# clause (the pull_request object is empty on push). Actions are pinned by full commit sha;
+# setup-dev-env 1a8ad2bd runs with no token (its setup-nix installs no Git credential).
+
 # Cancel superseded PR runs only; every other event gets a group unique to its
 # run, so it is never cancelled and never cancels anything.
 concurrency:
@@ -23,6 +36,7 @@ concurrency:
 
 jobs:
   choose-linux:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     # Public repository: free GitHub-hosted runners unless CI_RUNNER_MODE says
     # otherwise, with the self-hosted capability labels as the fallback.
     uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@cd73eba732b9190499ec78e1e65b0dd784507440
@@ -31,32 +45,32 @@ jobs:
       fallback: '["self-hosted","linux","x64"]'
 
   choose-macos:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@cd73eba732b9190499ec78e1e65b0dd784507440
     with:
       preferred: macos-26
       fallback: '["self-hosted","macos","arm64"]'
 
   choose-linux-arm64:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@cd73eba732b9190499ec78e1e65b0dd784507440
     with:
       preferred: ubuntu-24.04-arm
       fallback: '["self-hosted","linux","arm64"]'
 
   lint:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     needs: choose-linux
     name: Lint
     runs-on: ${{ fromJSON(needs.choose-linux.outputs.runs_on) }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Dev Environment
-        uses: metacraft-labs/metacraft-github-actions/setup-dev-env@dev
+        uses: metacraft-labs/metacraft-github-actions/setup-dev-env@1a8ad2bd4f158dc9ca897b97773ea708545555a3
         with:
           env-flavor: nix
-          # The nix flavor refuses an empty token. Every flake input of this
-          # public repository is public, so the job's own token suffices.
-          gh-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run lint
         # `shell: bash` selects `-eo pipefail`, without which `| tee` would
@@ -66,13 +80,14 @@ jobs:
 
       - name: Upload logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: lint-logs
           path: lint.log
           retention-days: 7
 
   test:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     needs: [choose-linux, choose-macos, choose-linux-arm64]
     name: Test (${{ matrix.slug }})
     runs-on: ${{ matrix.slug == 'macos-arm64' && fromJSON(needs.choose-macos.outputs.runs_on) || matrix.slug == 'linux-x64' && fromJSON(needs.choose-linux.outputs.runs_on) || fromJSON(needs.choose-linux-arm64.outputs.runs_on) }}
@@ -82,13 +97,12 @@ jobs:
         slug: [linux-x64, linux-arm64, macos-arm64]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Dev Environment
-        uses: metacraft-labs/metacraft-github-actions/setup-dev-env@dev
+        uses: metacraft-labs/metacraft-github-actions/setup-dev-env@1a8ad2bd4f158dc9ca897b97773ea708545555a3
         with:
           env-flavor: nix
-          gh-token: ${{ secrets.GITHUB_TOKEN }}
 
       # Every upstream sample, with a line per validation and the JSON report.
       - name: Run the upstream samples
@@ -107,7 +121,7 @@ jobs:
 
       - name: Upload logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: test-logs-${{ matrix.slug }}
           path: |
@@ -118,6 +132,7 @@ jobs:
           retention-days: 7
 
   nix-build:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     needs: [choose-linux, choose-macos]
     name: Nix build (${{ matrix.slug }})
     runs-on: ${{ matrix.slug == 'macos-arm64' && fromJSON(needs.choose-macos.outputs.runs_on) || fromJSON(needs.choose-linux.outputs.runs_on) }}
@@ -127,13 +142,12 @@ jobs:
         slug: [linux-x64, macos-arm64]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Dev Environment
-        uses: metacraft-labs/metacraft-github-actions/setup-dev-env@dev
+        uses: metacraft-labs/metacraft-github-actions/setup-dev-env@1a8ad2bd4f158dc9ca897b97773ea708545555a3
         with:
           env-flavor: nix
-          gh-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: nix build
         shell: bash
@@ -141,7 +155,7 @@ jobs:
 
       - name: Upload logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: nix-build-logs-${{ matrix.slug }}
           path: nix-build.log
